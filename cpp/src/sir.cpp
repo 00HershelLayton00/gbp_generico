@@ -272,7 +272,8 @@ ll draw_delay(ld lambda, ll g, mt19937_64& rng) {
 
 } // namespace
 
-Trajectory simulate(const Graph& G, const Params& p, mt19937_64& rng) {
+Trajectory simulate(const Graph& G, const Params& p, mt19937_64& rng,
+                    int forced_seed) {
     const int n = G.n, T = p.T;
     Trajectory tr;
     tr.t.assign(n, INF_TIME);
@@ -284,7 +285,9 @@ Trajectory simulate(const Graph& G, const Params& p, mt19937_64& rng) {
     // 1) semillas iniciales
     uniform_real_distribution<ld> U(0.0L, 1.0L);
     for (int i = 0; i < n; ++i) {
-        if (U(rng) < p.gamma_of(i)) {
+        bool is_seed = (forced_seed >= 0) ? (i == forced_seed)
+                                          : (U(rng) < p.gamma_of(i));
+        if (is_seed) {
             tr.seed[i] = 1;
             tr.t[i] = 0;
         }

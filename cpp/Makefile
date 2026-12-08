@@ -1,8 +1,8 @@
 CXX      ?= g++
 CXXFLAGS ?= -O2 -std=c++20 -Wall -Wextra -Iinclude
-SRC      := src/graph.cpp src/sir.cpp src/sir_bp.cpp
+SRC      := src/graph.cpp src/sir.cpp src/sir_bp.cpp src/sir_gbp.cpp
 
-all: bin/test_sir bin/test_bp bin/demo_sir bin/demo_bp
+all: bin/test_sir bin/test_bp bin/test_gbp bin/demo_sir bin/demo_bp bin/sweep bin/equality
 
 bin:
 	mkdir -p bin
@@ -13,21 +13,40 @@ bin/test_sir: tests/test_sir.cpp $(SRC) | bin
 bin/test_bp: tests/test_bp.cpp $(SRC) | bin
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
+bin/test_gbp: tests/test_gbp.cpp $(SRC) | bin
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
 bin/demo_sir: examples/demo_sir.cpp $(SRC) | bin
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 bin/demo_bp: examples/demo_bp.cpp $(SRC) | bin
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
-test: bin/test_sir bin/test_bp
+bin/sweep: examples/sweep.cpp $(SRC) | bin
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+bin/equality: examples/equality.cpp $(SRC) | bin
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+test: bin/test_sir bin/test_bp bin/test_gbp
 	./bin/test_sir
 	./bin/test_bp
+	./bin/test_gbp
 
 demo: bin/demo_sir bin/demo_bp
 	./bin/demo_sir
 	./bin/demo_bp
 
+sweep: bin/sweep
+	./bin/sweep
+
+equality: bin/equality
+	./bin/equality
+
+plot: sweep_results.csv
+	.venv/bin/python examples/plot_sweep.py sweep_results.csv figs
+
 clean:
 	rm -rf bin
 
-.PHONY: all test demo clean
+.PHONY: all test demo sweep equality plot clean

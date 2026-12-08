@@ -6,3 +6,8 @@ dist/
 .pytest_cache/
 .venv/
 venv/
+
+cpp/sweep_results.csv
+cpp/figs/
+cpp/bin/
+cpp/equality_results.csv

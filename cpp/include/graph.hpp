@@ -26,4 +26,9 @@ struct Graph {
     static Graph cycle(int n);
     static Graph erdos_renyi(int n, ld p, uint64_t seed);
     static Graph random_regular(int n, int k, uint64_t seed);
+
+    // Arbol etiquetado uniforme (decodificacion de Pruefer).
+    static Graph random_tree(int n, uint64_t seed);
+    // Arbol aleatorio + 'extra' aristas nuevas: conexo y con ciclos.
+    static Graph random_cyclic(int n, int extra, uint64_t seed);
 };

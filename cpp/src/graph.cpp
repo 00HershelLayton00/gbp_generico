@@ -49,6 +49,53 @@ Graph Graph::random_regular(int n, int k, uint64_t seed) {
     throw runtime_error("random_regular: no se encontro configuracion simple");
 }
 
+Graph Graph::random_tree(int n, uint64_t seed) {
+    Graph g(n);
+    if (n <= 1) return g;
+    mt19937_64 rng(seed);
+    vector<int> prufer(n - 2);
+    for (int& x : prufer) x = (int)(rng() % (uint64_t)n);
+
+    vector<int> deg(n, 1);
+    for (int x : prufer) ++deg[x];
+
+    priority_queue<int, vector<int>, greater<int>> leaves;
+    for (int i = 0; i < n; ++i)
+        if (deg[i] == 1) leaves.push(i);
+
+    for (int x : prufer) {
+        int leaf = leaves.top();
+        leaves.pop();
+        g.add_edge(leaf, x);
+        if (--deg[x] == 1) leaves.push(x);
+        --deg[leaf];
+    }
+    int u = -1, v = -1;
+    for (int i = 0; i < n; ++i)
+        if (deg[i] == 1) {
+            if (u == -1) u = i;
+            else v = i;
+        }
+    g.add_edge(u, v);
+    return g;
+}
+
+Graph Graph::random_cyclic(int n, int extra, uint64_t seed) {
+    Graph g = random_tree(n, seed);
+    if (n < 3) return g;
+    mt19937_64 rng(seed ^ 0x9e3779b97f4a7c15ULL);
+    int max_edges = n * (n - 1) / 2;
+    int target = min((int)g.edges.size() + extra, max_edges);
+    while ((int)g.edges.size() < target) {
+        int u = (int)(rng() % (uint64_t)n);
+        int v = (int)(rng() % (uint64_t)n);
+        if (u == v) continue;
+        if (find(g.adj[u].begin(), g.adj[u].end(), v) != g.adj[u].end()) continue;
+        g.add_edge(u, v);
+    }
+    return g;
+}
+
 bool Graph::is_tree() const {
     if (n == 0) return true;
     vector<int> seen(n, 0);

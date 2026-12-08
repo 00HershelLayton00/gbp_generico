@@ -48,7 +48,9 @@ struct Observation {
 //   2) g_i ~ Geometrica(mu_i);
 //   3) s_{u->v} ~ omega(.|g_u);
 //   4) t_i = distancia minima desde las semillas con pesos s_{u->v}+1.
-Trajectory simulate(const Graph& G, const Params& p, mt19937_64& rng);
+// forced_seed >= 0 fuerza una unica semilla en ese nodo (escenario del articulo).
+Trajectory simulate(const Graph& G, const Params& p, mt19937_64& rng,
+                    int forced_seed = -1);
 
 // Posterior exacta sobre tiempos de infeccion y recuperacion para grafos
 // pequenos. El espacio de estados se trunca a t_i in {0..T} U {>T} y
