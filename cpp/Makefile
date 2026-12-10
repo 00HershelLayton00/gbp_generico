@@ -1,8 +1,9 @@
 CXX      ?= g++
 CXXFLAGS ?= -O2 -std=c++20 -Wall -Wextra -Iinclude
 SRC      := src/graph.cpp src/sir.cpp src/sir_bp.cpp src/sir_gbp.cpp
+OMPFLAGS ?= -fopenmp
 
-all: bin/test_sir bin/test_bp bin/test_gbp bin/demo_sir bin/demo_bp bin/sweep bin/equality
+all: bin/test_sir bin/test_bp bin/test_gbp bin/demo_sir bin/demo_bp bin/sweep bin/equality bin/patient_zero_fig2
 
 bin:
 	mkdir -p bin
@@ -28,6 +29,9 @@ bin/sweep: examples/sweep.cpp $(SRC) | bin
 bin/equality: examples/equality.cpp $(SRC) | bin
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
+bin/patient_zero_fig2: examples/patient_zero_fig2.cpp $(SRC) | bin
+	$(CXX) $(CXXFLAGS) $(OMPFLAGS) $^ -o $@
+
 test: bin/test_sir bin/test_bp bin/test_gbp
 	./bin/test_sir
 	./bin/test_bp
@@ -46,7 +50,13 @@ equality: bin/equality
 plot: sweep_results.csv
 	.venv/bin/python examples/plot_sweep.py sweep_results.csv figs
 
+fig2: bin/patient_zero_fig2
+	./bin/patient_zero_fig2
+
+plot_fig2: patient_zero_fig2.csv
+	.venv/bin/python examples/plot_patient_zero.py patient_zero_fig2.csv figs
+
 clean:
 	rm -rf bin
 
-.PHONY: all test demo sweep equality plot clean
+.PHONY: all test demo sweep equality fig2 plot_fig2 plot clean

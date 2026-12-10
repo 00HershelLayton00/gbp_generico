@@ -1,5 +1,17 @@
 #include "sir_gbp.hpp"
 
+// Transcripcion parent-to-child de las ecuaciones R1 del modelo efectivo de
+// Altarelli, con variables de arista dirigida z_e=(t_i,t'_i,g_i) y
+// H = m_{R_i -> R_ij},  M = m_{R_ij -> R_i}.
+//
+// En el nivel R1 estas ecuaciones coinciden con BP sobre el factor graph dual
+// (Proposicion de igualdad en R1); de hecho este fichero reproduce el mismo
+// mapa de actualizacion que sir_bp.cpp, por lo que los valores deben coincidir
+// exactamente. No es una implementacion separada de GBP con bloques B_ij
+// explicitos (factores Omega y conteo de Kikuchi c=+-1): para eso los mensajes
+// tendrian 6 componentes (t_i,t_j,g_i,g_j,s_ij,s_ji). La convencion de
+// componentes y la transposicion son las mismas que en sir_bp.cpp.
+
 namespace sir {
 namespace {
 
@@ -26,6 +38,8 @@ struct GBPEngine {
 
     vector<int> from, to, rev;
     vector<vector<int>> inc;
+    vector<ld> Wtab;          // W(a,b,c) precalculado
+    vector<vld> base_tab;     // base_i(a,c) precalculado
 
     GBPEngine(const Graph& G_, const Params& p_, const Observation& obs_)
         : G(G_), p(p_), obs(obs_), n(G_.n), m(G_.m()), T(p_.T) {
@@ -45,6 +59,30 @@ struct GBPEngine {
             inc[u].push_back(e1);
             inc[v].push_back(e2);
         }
+
+        Wtab.assign(NA * NB * NC, 0.0L);
+        for (int a = 0; a < NA; ++a)
+            for (int b = 0; b < NB; ++b)
+                for (int c = 0; c < NC; ++c)
+                    Wtab[idx(a, b, c)] = W(a, b, c);
+
+        base_tab.assign(n, vld(NA * NC, 0.0L));
+        for (int i = 0; i < n; ++i)
+            for (int a = 0; a < NA; ++a)
+                for (int c = 0; c < NC; ++c) {
+                    ld v;
+                    if (a == 0)
+                        v = p.gamma_of(i) * recovery_pmf(p.mu_of(i), c, T) *
+                            observation_zeta(0, c, obs.state[i], T);
+                    else if (a == AINF)
+                        v = (1.0L - p.gamma_of(i)) *
+                            observation_zeta(AINF, c, obs.state[i], T) / (ld)NC;
+                    else
+                        v = (1.0L - p.gamma_of(i)) *
+                            recovery_pmf(p.mu_of(i), c, T) *
+                            observation_zeta(a, c, obs.state[i], T);
+                    base_tab[i][a * NC + c] = v;
+                }
     }
 
     int idx(int a, int b, int c) const { return (a * NB + b) * NC + c; }
@@ -69,18 +107,7 @@ struct GBPEngine {
         return lam * powl(1.0L - lam, (ld)s);
     }
 
-    ld base(int i, int a, int c) const {
-        if (a == 0) {
-            return p.gamma_of(i) * recovery_pmf(p.mu_of(i), c, T) *
-                   observation_zeta(0, c, obs.state[i], T);
-        }
-        if (a == AINF) {
-            return (1.0L - p.gamma_of(i)) *
-                   observation_zeta(AINF, c, obs.state[i], T) / (ld)NC;
-        }
-        return (1.0L - p.gamma_of(i)) * recovery_pmf(p.mu_of(i), c, T) *
-               observation_zeta(a, c, obs.state[i], T);
-    }
+    ld base(int i, int a, int c) const { return base_tab[i][a * NC + c]; }
 
     // M[e] = m_{B_uv -> R_u}, calculado a partir de H[rev[e]].
     void M_step(const vector<vld>& H, vector<vld>& M) const {
@@ -94,7 +121,7 @@ struct GBPEngine {
                     ld s = 0.0L;
                     for (int tw = 0; tw < NA; ++tw)
                         for (int gw = 0; gw < NC; ++gw) {
-                            ld w2 = W(tw, b, gw);
+                            ld w2 = Wtab[idx(tw, b, gw)];
                             if (w2 != 0.0L)
                                 s += w2 * H[r][idx(tw, buw, gw)];
                         }
@@ -106,7 +133,7 @@ struct GBPEngine {
                     for (int b = 0; b < NB; ++b) {
                         ld s = 0.0L;
                         for (int buw = 0; buw < NB; ++buw) {
-                            ld w1 = W(a, buw, c); // omega_{u->w}
+                            ld w1 = Wtab[idx(a, buw, c)]; // omega_{u->w}
                             if (w1 != 0.0L) s += w1 * G[buw][b];
                         }
                         out[idx(a, b, c)] = s;

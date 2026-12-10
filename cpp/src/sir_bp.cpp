@@ -24,6 +24,8 @@ struct BPEngine {
     vector<int> from, to, rev;
     vector<vector<int>> inc;
     vector<vld> psi2var, var2psi;
+    vector<ld> Wtab;          // W(a,b,c) precalculado
+    vector<vld> base_tab;     // base_i(a,c) precalculado
 
     BPEngine(const Graph& G_, const Params& p_, const Observation& obs_)
         : G(G_), p(p_), obs(obs_), n(G_.n), m(G_.m()), T(p_.T) {
@@ -44,12 +46,52 @@ struct BPEngine {
             inc[u].push_back(e1);
             inc[v].push_back(e2);
         }
+
+        Wtab.assign(NA * NB * NC, 0.0L);
+        for (int a = 0; a < NA; ++a)
+            for (int b = 0; b < NB; ++b)
+                for (int c = 0; c < NC; ++c)
+                    Wtab[idx(a, b, c)] = W(a, b, c);
+
+        // base_i(a,c) agrupa todos los factores unarios del nodo i:
+        //   gamma_i(t_i) * G_i(g_i) * zeta_i(t_i,g_i,x_i^T)
+        // (para t_i=TINF se marginaliza g_i, de ahi el /NC). El factor de
+        // activacion phi_i = delta(t_i,0) + delta(t_i,1+min t'_i) se aplica
+        // aparte en psi_value()/psi_step().
+        base_tab.assign(n, vld(NA * NC, 0.0L));
+        for (int i = 0; i < n; ++i)
+            for (int a = 0; a < NA; ++a)
+                for (int c = 0; c < NC; ++c) {
+                    ld b;
+                    if (a == 0)
+                        b = p.gamma_of(i) * recovery_pmf(p.mu_of(i), c, T) *
+                            observation_zeta(0, c, obs.state[i], T);
+                    else if (a == AINF)
+                        b = (1.0L - p.gamma_of(i)) *
+                            observation_zeta(AINF, c, obs.state[i], T) / (ld)NC;
+                    else
+                        b = (1.0L - p.gamma_of(i)) *
+                            recovery_pmf(p.mu_of(i), c, T) *
+                            observation_zeta(a, c, obs.state[i], T);
+                    base_tab[i][a * NC + c] = b;
+                }
     }
 
     int idx(int a, int b, int c) const { return (a * NB + b) * NC + c; }
 
-    // Peso de la transmision i->j: t_i=a, t'_j=b, g_i=g.
-    // a,b in {0..T, AINF}; g in {0..T, GINF}.
+    // Densidad de retardo omega(b - a | g) del modelo de Altarelli, con a,b in
+    // {0..T, AINF} y g in {0..T, GINF}. W *no* impone la orientacion: solo
+    // evalua omega; el emparejamiento correcto de (t_i, t'_j, g_i) lo hace
+    // phi_value().
+    //
+    // Convencion de variable de arista dirigida e = i->j (importante):
+    //   z_e = (t_i, t'_i, g_i),  t'_i = t_j + s_{ji},
+    // es decir, la componente de "llegada" es la que entra en i por j (no la
+    // que sale hacia j). La variable reversa z_rev=(t_j,t'_j,g_j) guarda el
+    // retardo simetrico; al pasar de un nodo a otro las dos componentes se
+    // transponen. Con esto
+    //   phi_ij = omega_ij(t'_j - t_i | g_i) * omega_ji(t'_i - t_j | g_j),
+    // y por eso phi_value() cruza x[0] con y[1] y y[0] con x[1].
     ld W(int a, int b, int g) const {
         const ld lam = p.lambda;
         if (a == AINF) return (b == AINF) ? 1.0L : 0.0L;
@@ -78,18 +120,7 @@ struct BPEngine {
         for (int k = 0; k < d; ++k)
             if (st[k][0] != a || st[k][2] != c) return 0.0L;
 
-        ld base;
-        if (a == 0) {
-            base = p.gamma_of(i) * recovery_pmf(p.mu_of(i), c, T) *
-                   observation_zeta(0, c, obs.state[i], T);
-        } else if (a == AINF) {
-            base = (1.0L - p.gamma_of(i)) *
-                   observation_zeta(AINF, c, obs.state[i], T) / (ld)NC;
-        } else {
-            base = (1.0L - p.gamma_of(i)) *
-                   recovery_pmf(p.mu_of(i), c, T) *
-                   observation_zeta(a, c, obs.state[i], T);
-        }
+        ld base = base_tab[i][a * NC + c];
         if (base == 0.0L) return 0.0L;
         if (a == 0) return base;
         if (a == AINF) {
@@ -102,11 +133,14 @@ struct BPEngine {
         return (mn == a - 1) ? base : 0.0L;
     }
 
-    // Valor del factor de par phi_ij. x = z_e = (t_i,t'_j,g_i);
-    // y = z_rev = (t_j,t'_i,g_j).
+    // Valor del factor de par phi_ij. x = z_e = (t_i,t'_i,g_i);
+    // y = z_rev = (t_j,t'_j,g_j). La transposicion es intencionada:
+    //   phi_ij = W(t_i, t'_j, g_i) * W(t_j, t'_i, g_j)
+    //         = omega_ij(t'_j - t_i | g_i) * omega_ji(t'_i - t_j | g_j),
+    // que es el factor de Altarelli (notese W(x[0], y[1], x[2])).
     ld phi_value(int e, const array<int, 3>& x, const array<int, 3>& y) const {
         (void)e;
-        return W(x[0], y[1], x[2]) * W(y[0], x[1], y[2]);
+        return Wtab[idx(x[0], y[1], x[2])] * Wtab[idx(y[0], x[1], y[2])];
     }
 
     // Energia libre de Bethe F ~ -ln Z. Requiere grado <= max_deg.
@@ -227,21 +261,7 @@ struct BPEngine {
 
             for (int a = 0; a < NA; ++a) {
                 for (int c = 0; c < NC; ++c) {
-                    ld base;
-                    if (a == 0) {
-                        base = p.gamma_of(i) * recovery_pmf(p.mu_of(i), c, T) *
-                               observation_zeta(0, c, obs.state[i], T);
-                    } else if (a == AINF) {
-                        // g_i esta marginalizada; el dominio c aporta NC copias
-                        // equivalentes, asi que se normaliza por NC.
-                        base = (1.0L - p.gamma_of(i)) *
-                               observation_zeta(AINF, c, obs.state[i], T) /
-                               (ld)NC;
-                    } else {
-                        base = (1.0L - p.gamma_of(i)) *
-                               recovery_pmf(p.mu_of(i), c, T) *
-                               observation_zeta(a, c, obs.state[i], T);
-                    }
+                    ld base = base_tab[i][a * NC + c];
                     if (base == 0.0L) continue;
 
                     vector<ld> S(d, 0.0L), A(d, 0.0L), B(d, 0.0L);
@@ -316,7 +336,7 @@ struct BPEngine {
                         ld mv = psi_in[r][idx(aj, bi, cj)];
                         if (mv == 0.0L) continue;
                         for (int bj = 0; bj < NB; ++bj) {
-                            ld w = W(aj, bj, cj);
+                            ld w = Wtab[idx(aj, bj, cj)];
                             if (w != 0.0L) H[bi][bj] += w * mv;
                         }
                     }
@@ -327,7 +347,7 @@ struct BPEngine {
                     for (int bj = 0; bj < NB; ++bj) {
                         ld s = 0.0L;
                         for (int bi = 0; bi < NB; ++bi) {
-                            ld w = W(ai, bi, ci);
+                            ld w = Wtab[idx(ai, bi, ci)];
                             if (w != 0.0L) s += w * H[bi][bj];
                         }
                         o[idx(ai, bj, ci)] = s;
