@@ -1,5 +1,5 @@
 // Paciente cero: figuras 2c/2d (escala chica) con
-//   A = BP del articulo (sir_bp)      B = GBP/PTC R1 (sir_gbp)
+//   A = BP del articulo (sir_bp)      B = GBP/PTC real (sir_gbp_real)
 //
 // Para cada lambda y cada epidemia simulada:
 //   - se fija un unico origen verdadero al azar;
@@ -15,7 +15,7 @@
 
 #include "sir.hpp"
 #include "sir_bp.hpp"
-#include "sir_gbp.hpp"
+#include "sir_gbp_real.hpp"
 
 #include <chrono>
 #include <fstream>
@@ -39,16 +39,18 @@ struct Row {
     ld ptrueA = 0, ptrueB = 0;
 };
 
+static constexpr ld kTieTol = 1e-8L;
+
 static int rank0(const vld& p, int i0) {
     int r = 0;
     for (int i = 0; i < (int)p.size(); ++i)
-        if (p[i] > p[i0] + 1e-12L) ++r;
+        if (p[i] > p[i0] + kTieTol) ++r;
     return r;
 }
 
 static bool top1(const vld& p, int i0) {
     ld mx = *max_element(p.begin(), p.end());
-    return p[i0] >= mx - 1e-12L;
+    return p[i0] >= mx - kTieTol;
 }
 
 static Observation snapshot(const Graph& G, ld xi, mt19937_64& rng,
@@ -64,14 +66,14 @@ static Observation snapshot(const Graph& G, ld xi, mt19937_64& rng,
 }
 
 struct Config {
-    int N = 60;
-    int k = 4;
-    int T = 8;
-    int M = 20;
+    int N = 20;
+    int k = 3;
+    int T = 3;
+    int M = 40;
     ld mu = 0.5L;
     ld xi = 0.0L;
     int iters = 400;
-    ld tol = 1e-9L;
+    ld tol = 1e-10L;
     ld damping = 0.3L;
     int threads = 0;
     uint64_t seed0 = 12345;
@@ -169,11 +171,12 @@ int main(int argc, char** argv) {
         ap.damping = cfg.damping;
         BPResult A = bp(G, p, obs, ap);
 
-        GBPParams gp;
+        GBPRealParams gp;
         gp.max_iters = cfg.iters;
         gp.tol = cfg.tol;
         gp.damping = cfg.damping;
-        GBPResult B = gbp(G, p, obs, gp);
+        gp.check_support = false;
+        GBPRealResult B = gbp_real(G, p, obs, gp);
 
         r.convA = A.converged; r.convB = B.converged;
         r.itA = A.iters; r.itB = B.iters;
@@ -211,12 +214,12 @@ int main(int argc, char** argv) {
 
     auto valid = [&](const Row& r) { return r.true_seed >= 0; };
     cout << fixed << setprecision(3);
-    cout << "=== Paciente cero: BP (A) vs GBP/PTC R1 (B) ===\n";
+    cout << "=== Paciente cero: BP (A) vs GBP/PTC real (B) ===\n";
     cout << "N=" << cfg.N << " k=" << cfg.k << " T=" << cfg.T
          << " mu=" << (double)cfg.mu << " xi=" << (double)cfg.xi
          << " M=" << cfg.M << "/lambda  iters=" << cfg.iters
-         << " threads=" << cfg.threads << "  tiempo=" << setprecision(1)
-         << secs << "s\n\n";
+         << " threads=" << cfg.threads << "  tiempo=" << secs
+         << "s\n\n" << setprecision(3);
 
     cout << "Panel 2d (por lambda)\n";
     cout << "lambda  N_IR/N   nrankA  nrankB  hitA   hitB   convA  convB\n";
@@ -241,6 +244,13 @@ int main(int argc, char** argv) {
              << "  " << setw(5) << (double)mean_of(cA)
              << "  " << setw(5) << (double)mean_of(cB) << "\n";
     }
+
+    ld maxdiff = 0.0L;
+    for (const Row& r : rows)
+        if (valid(r)) maxdiff = max(maxdiff, fabsl(r.ptrueA - r.ptrueB));
+    cout << "\nmax |P_A(true_seed) - P_B(true_seed)| = "
+         << scientific << setprecision(3) << (double)maxdiff << fixed
+         << setprecision(3) << "\n";
 
     cout << "\nPanel 2c (por lambda: N_IR medio vs acierto)\n";
     cout << "lambda   N_IR_medio   n     hitA   hitB\n";

@@ -56,7 +56,7 @@ def main():
     ca = [mean([r["top1A"] for r in rows if r["lambda"] == lam]) for lam in lams_c]
     cb = [mean([r["top1B"] for r in rows if r["lambda"] == lam]) for lam in lams_c]
     ax_c.plot(cx, ca, "o-", label="BP (articulo)")
-    ax_c.plot(cx, cb, "s--", label="GBP/PTC (R1)")
+    ax_c.plot(cx, cb, "s--", label="GBP/PTC real")
     ax_c.set_xlabel("tamano de la epidemia  $N_{IR}$")
     ax_c.set_ylabel("P(acertar el origen)")
     ax_c.set_ylim(-0.02, 1.02)
@@ -70,7 +70,7 @@ def main():
     frac = [mean([r["N_IR"] / N for r in rows if r["lambda"] == lam]) for lam in lams]
 
     ax_d.plot(lams, ra, "o-", label="rank BP")
-    ax_d.plot(lams, rb, "s--", label="rank GBP/PTC")
+    ax_d.plot(lams, rb, "s--", label="rank GBP/PTC real")
     ax_d.set_xlabel("$\\lambda$")
     ax_d.set_ylabel("rank normalizado  $\\mathrm{rank}(i_0)/N_{IR}$")
     ax_d.set_title("(d) rank del origen vs $\\lambda$")
