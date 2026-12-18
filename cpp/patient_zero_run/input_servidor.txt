@@ -1,0 +1,16 @@
+# Corrida grande para servidor (editar M/threads/lambdas segun necesidad).
+# Es reanudable: si se interrumpe, volver a ejecutar y salta lo ya hecho.
+out = resultados_servidor.csv
+N = 1000
+T = 10
+k = 4
+mu = 0.5
+xi = 0.0
+lambdas = 0.1,0.2,0.3,0.4,0.5
+M = 1000
+iters = 400
+tol = 1e-10
+damping = 0.3
+threads = 0
+seed0 = 12345
+algorithms = BP,GBP_OPT

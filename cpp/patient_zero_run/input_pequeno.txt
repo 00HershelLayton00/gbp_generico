@@ -1,0 +1,15 @@
+# Prueba pequena local (BP + GBP_PTC real + GBP_PTC real optimizado)
+out = resultados_pequeno.csv
+N = 10
+T = 3
+k = 3
+mu = 0.5
+xi = 0.0
+lambdas = 0.1,0.3,0.5
+M = 3
+iters = 400
+tol = 1e-10
+damping = 0.3
+threads = 4
+seed0 = 12345
+algorithms = BP,GBP_OPT,GBP_REAL

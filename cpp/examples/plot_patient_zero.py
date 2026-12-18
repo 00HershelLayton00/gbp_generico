@@ -24,12 +24,16 @@ def load(path):
                 "N_IR": int(r["N_IR"]),
                 "rankA": int(r["rankA"]),
                 "rankB": int(r["rankB"]),
+                "rankC": int(r["rankC"]),
                 "nrankA": float(r["nrankA"]),
                 "nrankB": float(r["nrankB"]),
+                "nrankC": float(r["nrankC"]),
                 "top1A": int(r["top1A"]),
                 "top1B": int(r["top1B"]),
+                "top1C": int(r["top1C"]),
                 "convA": int(r["convA"]),
                 "convB": int(r["convB"]),
+                "convC": int(r["convC"]),
             })
     return rows
 
@@ -55,8 +59,10 @@ def main():
     cx = [mean([r["N_IR"] for r in rows if r["lambda"] == lam]) for lam in lams_c]
     ca = [mean([r["top1A"] for r in rows if r["lambda"] == lam]) for lam in lams_c]
     cb = [mean([r["top1B"] for r in rows if r["lambda"] == lam]) for lam in lams_c]
+    cc = [mean([r["top1C"] for r in rows if r["lambda"] == lam]) for lam in lams_c]
     ax_c.plot(cx, ca, "o-", label="BP (articulo)")
     ax_c.plot(cx, cb, "s--", label="GBP/PTC real")
+    ax_c.plot(cx, cc, "x:", label="GBP/PTC real optimizado")
     ax_c.set_xlabel("tamano de la epidemia  $N_{IR}$")
     ax_c.set_ylabel("P(acertar el origen)")
     ax_c.set_ylim(-0.02, 1.02)
@@ -67,10 +73,12 @@ def main():
     lams = sorted({r["lambda"] for r in rows})
     ra = [mean([r["nrankA"] for r in rows if r["lambda"] == lam]) for lam in lams]
     rb = [mean([r["nrankB"] for r in rows if r["lambda"] == lam]) for lam in lams]
+    rc = [mean([r["nrankC"] for r in rows if r["lambda"] == lam]) for lam in lams]
     frac = [mean([r["N_IR"] / N for r in rows if r["lambda"] == lam]) for lam in lams]
 
     ax_d.plot(lams, ra, "o-", label="rank BP")
     ax_d.plot(lams, rb, "s--", label="rank GBP/PTC real")
+    ax_d.plot(lams, rc, "x:", label="rank GBP/PTC real optimizado")
     ax_d.set_xlabel("$\\lambda$")
     ax_d.set_ylabel("rank normalizado  $\\mathrm{rank}(i_0)/N_{IR}$")
     ax_d.set_title("(d) rank del origen vs $\\lambda$")

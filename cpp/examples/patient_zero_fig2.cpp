@@ -1,5 +1,6 @@
 // Paciente cero: figuras 2c/2d (escala chica) con
 //   A = BP del articulo (sir_bp)      B = GBP/PTC real (sir_gbp_real)
+//   C = GBP/PTC real optimizado (sir_gbp_real_optimizado)
 //
 // Para cada lambda y cada epidemia simulada:
 //   - se fija un unico origen verdadero al azar;
@@ -16,6 +17,7 @@
 #include "sir.hpp"
 #include "sir_bp.hpp"
 #include "sir_gbp_real.hpp"
+#include "sir_gbp_real_optimizado.hpp"
 
 #include <chrono>
 #include <fstream>
@@ -32,11 +34,11 @@ struct Row {
     uint64_t seed = 0;
     int true_seed = -1;
     int N_IR = 0;
-    int rankA = 0, rankB = 0;
-    bool top1A = false, top1B = false;
-    bool convA = false, convB = false;
-    int itA = 0, itB = 0;
-    ld ptrueA = 0, ptrueB = 0;
+    int rankA = 0, rankB = 0, rankC = 0;
+    bool top1A = false, top1B = false, top1C = false;
+    bool convA = false, convB = false, convC = false;
+    int itA = 0, itB = 0, itC = 0;
+    ld ptrueA = 0, ptrueB = 0, ptrueC = 0;
 };
 
 static constexpr ld kTieTol = 1e-8L;
@@ -178,14 +180,24 @@ int main(int argc, char** argv) {
         gp.check_support = false;
         GBPRealResult B = gbp_real(G, p, obs, gp);
 
-        r.convA = A.converged; r.convB = B.converged;
-        r.itA = A.iters; r.itB = B.iters;
+        GBPRealOptParams go;
+        go.max_iters = cfg.iters;
+        go.tol = cfg.tol;
+        go.damping = cfg.damping;
+        go.check_support = false;
+        GBPRealOptResult C = gbp_real_optimizado(G, p, obs, go);
+
+        r.convA = A.converged; r.convB = B.converged; r.convC = C.converged;
+        r.itA = A.iters; r.itB = B.iters; r.itC = C.iters;
         r.rankA = rank0(A.P_seed, true_seed);
         r.rankB = rank0(B.P_seed, true_seed);
+        r.rankC = rank0(C.P_seed, true_seed);
         r.top1A = top1(A.P_seed, true_seed);
         r.top1B = top1(B.P_seed, true_seed);
+        r.top1C = top1(C.P_seed, true_seed);
         r.ptrueA = A.P_seed[true_seed];
         r.ptrueB = B.P_seed[true_seed];
+        r.ptrueC = C.P_seed[true_seed];
     }
     ld secs = chrono::duration<double>(chrono::steady_clock::now() - t0).count();
 
@@ -195,12 +207,14 @@ int main(int argc, char** argv) {
         ofstream csv(cfg.out, cfg.append ? ios::app : ios::trunc);
         if (!cfg.append || !exists)
             csv << "lambda,mu,N,T,seed,true_seed,N_IR,rankA,rankB,nrankA,nrankB,"
-                   "top1A,top1B,convA,convB,itA,itB,ptrueA,ptrueB\n";
+                   "top1A,top1B,convA,convB,itA,itB,ptrueA,ptrueB,"
+                   "rankC,nrankC,top1C,convC,itC,ptrueC\n";
         csv.precision(17);
         for (const Row& r : rows) {
             if (r.true_seed < 0) continue;
             ld nrA = r.N_IR ? (ld)r.rankA / (ld)r.N_IR : 0.0L;
             ld nrB = r.N_IR ? (ld)r.rankB / (ld)r.N_IR : 0.0L;
+            ld nrC = r.N_IR ? (ld)r.rankC / (ld)r.N_IR : 0.0L;
             csv << (double)r.lambda << "," << (double)r.mu << "," << r.N << ","
                 << r.T << "," << r.seed << "," << r.true_seed << "," << r.N_IR
                 << "," << r.rankA << "," << r.rankB << ","
@@ -208,13 +222,16 @@ int main(int argc, char** argv) {
                 << (int)r.top1A << "," << (int)r.top1B << ","
                 << (int)r.convA << "," << (int)r.convB << ","
                 << r.itA << "," << r.itB << ","
-                << (double)r.ptrueA << "," << (double)r.ptrueB << "\n";
+                << (double)r.ptrueA << "," << (double)r.ptrueB << ","
+                << r.rankC << "," << (double)nrC << ","
+                << (int)r.top1C << "," << (int)r.convC << ","
+                << r.itC << "," << (double)r.ptrueC << "\n";
         }
     }
 
     auto valid = [&](const Row& r) { return r.true_seed >= 0; };
     cout << fixed << setprecision(3);
-    cout << "=== Paciente cero: BP (A) vs GBP/PTC real (B) ===\n";
+    cout << "=== Paciente cero: BP (A) vs GBP/PTC real (B) vs GBP/PTC real optimizado (C) ===\n";
     cout << "N=" << cfg.N << " k=" << cfg.k << " T=" << cfg.T
          << " mu=" << (double)cfg.mu << " xi=" << (double)cfg.xi
          << " M=" << cfg.M << "/lambda  iters=" << cfg.iters
@@ -222,52 +239,67 @@ int main(int argc, char** argv) {
          << "s\n\n" << setprecision(3);
 
     cout << "Panel 2d (por lambda)\n";
-    cout << "lambda  N_IR/N   nrankA  nrankB  hitA   hitB   convA  convB\n";
-    cout << "------  ------   ------  ------  -----  -----  -----  -----\n";
+    cout << "lambda  N_IR/N   nrankA  nrankB  nrankC  hitA   hitB   hitC   convA  convB  convC\n";
+    cout << "------  ------   ------  ------  ------  -----  -----  -----  -----  -----  -----\n";
     for (ld lam : cfg.lambdas) {
-        vector<ld> nir, nrA, nrB, hA, hB, cA, cB;
+        vector<ld> nir, nrA, nrB, nrC, hA, hB, hC, cA, cB, cC;
         for (const Row& r : rows) {
             if (!valid(r) || r.lambda != lam) continue;
             nir.push_back((ld)r.N_IR / (ld)cfg.N);
             nrA.push_back(r.N_IR ? (ld)r.rankA / (ld)r.N_IR : 0.0L);
             nrB.push_back(r.N_IR ? (ld)r.rankB / (ld)r.N_IR : 0.0L);
+            nrC.push_back(r.N_IR ? (ld)r.rankC / (ld)r.N_IR : 0.0L);
             hA.push_back(r.top1A ? 1.0L : 0.0L);
             hB.push_back(r.top1B ? 1.0L : 0.0L);
+            hC.push_back(r.top1C ? 1.0L : 0.0L);
             cA.push_back(r.convA ? 1.0L : 0.0L);
             cB.push_back(r.convB ? 1.0L : 0.0L);
+            cC.push_back(r.convC ? 1.0L : 0.0L);
         }
         cout << setw(6) << (double)lam << "  " << setw(7) << (double)mean_of(nir)
              << "  " << setw(7) << (double)mean_of(nrA)
              << "  " << setw(7) << (double)mean_of(nrB)
+             << "  " << setw(7) << (double)mean_of(nrC)
              << "  " << setw(5) << (double)mean_of(hA)
              << "  " << setw(5) << (double)mean_of(hB)
+             << "  " << setw(5) << (double)mean_of(hC)
              << "  " << setw(5) << (double)mean_of(cA)
-             << "  " << setw(5) << (double)mean_of(cB) << "\n";
+             << "  " << setw(5) << (double)mean_of(cB)
+             << "  " << setw(5) << (double)mean_of(cC) << "\n";
     }
 
-    ld maxdiff = 0.0L;
+    ld maxdiffAB = 0.0L, maxdiffAC = 0.0L, maxdiffBC = 0.0L;
     for (const Row& r : rows)
-        if (valid(r)) maxdiff = max(maxdiff, fabsl(r.ptrueA - r.ptrueB));
+        if (valid(r)) {
+            maxdiffAB = max(maxdiffAB, fabsl(r.ptrueA - r.ptrueB));
+            maxdiffAC = max(maxdiffAC, fabsl(r.ptrueA - r.ptrueC));
+            maxdiffBC = max(maxdiffBC, fabsl(r.ptrueB - r.ptrueC));
+        }
     cout << "\nmax |P_A(true_seed) - P_B(true_seed)| = "
-         << scientific << setprecision(3) << (double)maxdiff << fixed
-         << setprecision(3) << "\n";
+         << scientific << setprecision(3) << (double)maxdiffAB << "\n"
+         << "max |P_A(true_seed) - P_C(true_seed)| = "
+         << (double)maxdiffAC << "\n"
+         << "max |P_B(true_seed) - P_C(true_seed)| = "
+         << (double)maxdiffBC << fixed << setprecision(3) << "\n";
 
     cout << "\nPanel 2c (por lambda: N_IR medio vs acierto)\n";
-    cout << "lambda   N_IR_medio   n     hitA   hitB\n";
-    cout << "------   ----------  ----  -----  -----\n";
+    cout << "lambda   N_IR_medio   n     hitA   hitB   hitC\n";
+    cout << "------   ----------  ----  -----  -----  -----\n";
     for (ld lam : cfg.lambdas) {
-        vector<ld> nir, hA, hB;
+        vector<ld> nir, hA, hB, hC;
         for (const Row& r : rows) {
             if (!valid(r) || r.lambda != lam) continue;
             nir.push_back((ld)r.N_IR);
             hA.push_back(r.top1A ? 1.0L : 0.0L);
             hB.push_back(r.top1B ? 1.0L : 0.0L);
+            hC.push_back(r.top1C ? 1.0L : 0.0L);
         }
         if (nir.empty()) continue;
         cout << setw(6) << (double)lam << "   " << setw(10) << (double)mean_of(nir)
              << "  " << setw(4) << nir.size()
              << "  " << setw(5) << (double)mean_of(hA)
-             << "  " << setw(5) << (double)mean_of(hB) << "\n";
+             << "  " << setw(5) << (double)mean_of(hB)
+             << "  " << setw(5) << (double)mean_of(hC) << "\n";
     }
 
     cout << "\nCSV: " << cfg.out << "\n";
